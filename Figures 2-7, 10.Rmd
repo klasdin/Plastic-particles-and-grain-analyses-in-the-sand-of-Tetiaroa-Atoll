@@ -1,0 +1,388 @@
+---
+title: "Figure 2"
+output: html_document
+date: "2025-07-20"
+---
+
+```{r setup, include=FALSE}
+library(tidyr)
+library(tidyverse)
+library(ggbreak)
+library(ggplot2)
+library(rstatix)
+setwd("~/Library/CloudStorage/OneDrive-UW/UW - Copy/Paper prep/Tetiaroa paper prep/paper prep/Final R scrips")
+```
+
+
+Figure 2
+
+```{r}
+Just.plastics <- read.csv("Just plastics.csv")
+#Just.plastics #import from text(base)
+
+Motu <- Just.plastics[1:12,37]
+Motu
+under5 <- Just.plastics[1:12,43]
+five210 <- Just.plastics[1:12,44]
+above20 <- Just.plastics[1:12,45]
+
+binned <- c('<5mm', '<5mm','<5mm','<5mm','<5mm','<5mm','<5mm','<5mm','<5mm','<5mm','<5mm','<5mm',
+            '5-20mm','5-20mm','5-20mm','5-20mm','5-20mm','5-20mm','5-20mm','5-20mm','5-20mm',
+            '5-20mm','5-20mm','5-20mm',
+            '>20mm','>20mm','>20mm','>20mm','>20mm','>20mm','>20mm','>20mm','>20mm',
+            '>20mm','>20mm','>20mm')
+Data.Frame <- data.frame(Motu, under5, five210, above20)
+Data.Frame
+
+library(reshape2)
+long_df <- melt(Data.Frame, id.vars='Motu',  variable.name = "bins", 
+                value.name = "Abundance")
+print(long_df)
+mots <- long_df$Motu
+
+ab2 <- long_df$Abundance
+ab2
+
+library(viridis)
+viridis(n=3)
+plot <- ggplot(data = long_df)+
+  geom_bar(aes(x=mots,y=ab2, fill=factor(binned)),stat="identity", position = "dodge")+
+  labs(x = "Motu", y= "Plastic particles per kg sand", fill = "Bins")+
+  theme_classic()+
+  theme(
+    axis.text.y = element_text(color = "black", size = 14, family = 'serif'), 
+    axis.text.x = element_text(color = "black", size = 14,family = 'serif'),
+    strip.text.x = element_text(size = 14, color = "black", family = 'serif'), 
+    axis.title.x = element_text(color = "black", size = 14, family = 'serif', face = "bold"), 
+    axis.title.y = element_text(color = "black", size = 14, angle = 90, family = 'serif', face = "bold"))+ 
+  theme(strip.background = element_rect(fill = NA, color = NA),
+        panel.background = element_rect(fill = NA, color = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.spacing.x = unit(0, "lines"),
+        panel.spacing.y = unit(0, "lines"), 
+        legend.text = element_text(size=14, color = "black"), 
+        legend.title = element_text(size=14, color = "black"),
+        legend.key = element_blank())
+p2 <-plot + scale_y_continuous(expand = c(0, 0)) + scale_fill_discrete(breaks=c('<5mm', '5-20mm', '>20mm'))
+p2
+p2.final <- p2 + scale_fill_manual("legend", values = c("<5mm" = "#440154FF", "5-20mm" = "#21908CFF", ">20mm" = "#FDE725FF"), breaks=c('<5mm', '5-20mm', '>20mm'))+ ylim(0,9)+
+  scale_x_discrete(guide= guide_axis(n.dodge=2))
+p2.final
+ggsave("Fig2.pdf", p2.final)
+
+```
+
+###################################################################################
+FIGURE 3
+```{r}
+library(readr)
+Just_plastics <- read_csv("Just plastics.csv")
+Pl <- Just_plastics[1:21, 12:29]
+Pl
+
+da.Pl <- gather(Pl, key = "variable", value = "abundance", 
+               'Fragment', 'Fiber', 'Film', 'Foam', 'Pellets')
+abPl <- as.numeric(da.Pl$abundance)
+
+p3.1 <- ggplot(da.Pl, aes(x=variable, y=abPl,fill = as.factor(INvOUT))) +
+  geom_boxplot()+
+  scale_fill_manual(values = c("grey", "blue"))+ 
+  labs( x='Morphology',y='Abundance of plastics/kg of sand', fill= "Location") +
+  theme(axis.text.x = element_text(color = "black", size = 14, angle = 90, family = 'serif'), #changes the `S20, etc` color, size, angle
+                axis.text.y = element_text(color = "black", size = 14,family = 'serif'), #changes the `50, 100, 150` (y-axis)color and size
+                axis.title.x = element_text(color = "black", size = 16,family = 'serif', face = "bold"), #changes axis title size and color
+                axis.title.y = element_text(color = "black", size = 16, angle = 90,family = 'serif', face = "bold"), #changes axis title size and color)
+        strip.background = element_rect(fill = NA, color = NA),
+        panel.background = element_rect(fill = NA, color = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.spacing.x = unit(0, "lines"),
+        panel.spacing.y = unit(0, "lines"), 
+        legend.text = element_text(size=14, color = "black"), 
+        legend.title = element_text(size=14, color = "black"), 
+        legend.key = element_blank()) 
+  
+p3.1 + theme(legend.position = "top")
+
+
+#Code below will put a break in the y-axis which aids in visualization of data
+p3.2 <- p3.1 + scale_y_break(c(5,15))+
+  theme_bw() +
+  scale_y_continuous(breaks = seq(0, 18, by = 2)) + 
+  theme(axis.line = element_line(colour = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank(), 
+        axis.text.x = element_text(color = "black", size = 14, angle = 90,family = 'serif'), #changes the `S20, etc` color, size, angle
+        axis.text.y = element_text(color = "black", size = 14,family = 'serif'), #changes the `50, 100, 150` (y-axis)color and size
+        axis.title.x = element_text(color = "black", size = 14,family = 'serif',face = "bold"), #changes axis title size and color
+        axis.title.y = element_text(color = "black", size = 14, angle = 90, family = 'serif',face = "bold"), 
+        legend.text = element_text(size = 14), 
+        legend.title = element_text(size = 14)) 
+
+p3.2 + theme(legend.position = "top")
+
+###################################
+
+p3.1 <- ggplot(da.Pl, aes(x=variable, y=abPl,fill = as.factor(INvOUT))) +
+  geom_boxplot()+
+  xlab("Morphology") + 
+  ylab("Abundance of plastics/kg of sand") + 
+  scale_fill_manual(values = c("grey", "blue"))+ 
+  theme_bw() +
+  theme(axis.text.x = element_blank(), #changes the `S20, etc` color, size, angle
+        axis.text.y = element_text(color = "black", size = 14,family = 'serif'), #changes the `50, 100, 150` (y-axis)color and size
+        axis.title.x = element_text(color = "black", size = 16,family = 'serif', face = "bold"), #changes axis title size and color
+        axis.title.y = element_text(color = "black", size = 16,family = 'serif', face = "bold"),
+        axis.line = element_line(colour = "black"),
+        strip.background = element_rect(fill = NA, color = NA),
+        panel.background = element_rect(fill = NA, color = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.spacing.x = unit(0, "lines"),
+        panel.spacing.y = unit(0, "lines"), 
+        panel.border = element_blank(),
+        legend.text = element_text(size=14, color = "black"), 
+        legend.title = element_blank(), 
+        legend.position = "top", 
+        legend.key = element_blank()) 
+
+p3.1
+
+
+
+
+
+
+```
+
+
+#########################################################################################################################
+Figure 4
+```{r}
+limited <- read_csv("limited.csv")
+da <- limited [-5,] #without outlier
+median <- limited$`D50 (µm)`
+median
+damedian <- da$`D50 (µm)`#without outlier
+damedian
+abundance <- limited$Abundance
+abundance
+daabundance <-da$Abundance #without outlier
+daabundance
+
+#with site 11
+ggplot(, aes (x=median, y=abundance))+ geom_point()+ 
+  theme_classic()+
+  labs(y = "Plastic abundances by site", x= "Mean Grain Size")+
+theme(plot.caption = element_text(hjust=0.5, size=12, color = "black"))
+
+#without site 11
+fig4 <- ggplot(da, aes(x=damedian, y=daabundance))+ geom_point() +#without outlier
+  theme_classic()+
+  labs(y = "Plastic abundances by site", x= "Mean Grain Size")+
+  theme(plot.caption = element_text(hjust=0.5, size=14, color = "black"))+
+  theme(
+    axis.text.y = element_text(color = "black", size = 14), #changes the `50, 100, 150` (y-axis)color and size
+    strip.text.x = element_text(size = 14, color = "black"), #this changes the label of each box color and size
+    axis.title.x = element_text(color = "black", size = 14,), #changes axis title size and color
+    axis.title.y = element_text(color = "black", size = 14, angle = 90)) #changes axis title size and color
+
+fig4
+
+```
+###########
+
+########################################################################################################################
+Figure 5
+
+```{r}
+data <- Just_plastics
+dat2 <- data[,1:7]
+len <- dat2$`Longest dimension (mm)`
+Length <- as.numeric(len)
+Color <- dat2$Color
+Motu <- dat2$Motu
+
+
+df <- data.frame(x = Color, y = Length, group = Motu)
+
+fig <- ggplot(data = df, aes(Color, Length)) + 
+  geom_point(color='black', shape=21, size=4, aes(fill=factor(Color))) + 
+  scale_fill_manual(values=c( "black","blue","darkgreen","grey",
+                              "orange", "pink", "purple",  "red",
+                              "white", "yellow"))+
+  theme_classic()+
+theme(axis.text.x = element_text(color = "black", size = 16, angle = 90))+
+scale_y_continuous(breaks = seq(0, 36, by = 8)) +
+  facet_wrap(~df$group)+
+theme(
+      axis.text.y = element_text(color = "black", size = 14, family = 'serif'), #changes the `50, 100, 150` (y-axis)color and size
+      strip.text.x = element_text(size = 14, color = "black", family = 'serif'), #this changes the label of each box color and size
+      axis.title.x = element_text(color = "black", size = 14,family = 'serif', face = "bold"), #changes axis title size and color
+      axis.title.y = element_text(color = "black", size = 14, angle = 90, family = 'serif', face = "bold"))+ #changes axis title size and color
+  theme(strip.background = element_rect(fill = NA, color = NA),
+        panel.background = element_rect(fill = NA, color = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.spacing.x = unit(0, "lines"),
+        panel.spacing.y = unit(0, "lines"), 
+        legend.text = element_text(size=14, color = "black"), 
+        legend.title = element_text(size=14, color = "black"), 
+        legend.key = element_blank())
+fig
+
+fig5 <- fig + labs(y = "Length (mm)", x= "Color", fill = "Particle Color")+
+  theme(plot.caption = element_text(hjust=0.5, size=16, color = "black", family = 'serif', face = "bold"))
+
+fig5
+
+```
+
+fig5
+#########################################################################################################################
+Figure 6
+
+```{r}
+Just_plastics
+acc <- Just_plastics[1:10, 68:69]
+
+col <-acc$Colors
+col
+Num <-acc$`Plastic Colors`
+Num
+
+#the line of code below just assigns a ggplot figure with no data on it 
+#however, colors are on the x-axis and number (count) is on the y-axis
+ggplot(data=acc, aes(x=col, y=Num))
+
+ggplot(data=acc, aes(x=col, y=Num)) +
+  geom_col()   #tell it what to type of graph to plot
+
+ggplot(data=acc, aes(x=reorder(col, Num))) + 
+  #x=reorder is make sure the colors are reorder so the longest bar is on
+  #the top and the shortest bar (shortest count) is at the bottom of the
+  #figure
+  aes(y=Num) +
+  geom_col() +
+  coord_flip() #flip the axes (note: x is now vertical and y horizontal)   
+
+#this figure is the same as above EXCEPT the axis labels are what I want 
+#they to be
+ggplot(data=acc, aes(x=reorder(col, Num))) + 
+  aes(y=Num) +
+  geom_col() +
+  coord_flip() + 
+  xlab("Colors of Particles") +   #add x and y
+  ylab("Number of Particles")
+
+#this figure makes it so they data starts at 0,0 (there is no space)
+ggplot(data=acc, aes(x=reorder(col, Num))) + 
+  aes(y=Num) +
+  geom_col() +
+  coord_flip() + 
+  xlab("Colors of Particles") +
+  ylab("Number of Particles") +
+  scale_y_continuous(expand = c(0, 0)) #no expansion below or above min/max 
+
+#get rid of all the noise and make it more Tufte-like
+#this figure assigns colors to each bar to match the label
+#we also pick where we want the respective number (shows the count) 
+#to be at the end of each bar
+#we also get rid of the grey and grid lines within the plot
+fig6.1<- ggplot(data=acc, aes(x=reorder(col, Num))) + 
+  aes(y=Num) +
+  geom_col(color="black", fill=c("grey", "black",
+                                  "white", "yellow", "red",
+                                 "darkgreen", "blue", "pink","purple", "orange")) +
+  geom_text(aes(label=Num), vjust= 0.5, hjust = -0.2)+
+  coord_flip() + 
+  xlab("Colors of Plastics") +
+  ylab("Number of Plastics") +
+  scale_y_continuous(expand = c(0, 12)) + 
+  theme_minimal()+
+  theme(panel.grid.minor=element_blank(), 
+        panel.grid.major=element_blank(), 
+        )
+fig6.1
+
+
+fig6.2 <- fig6.1 + theme(axis.text.x = element_text(color = "black", size = 14, angle = 90,family = 'serif'), #changes the `S20, etc` color, size, angle
+           axis.text.y = element_text(color = "black", size = 14, family = 'serif'), #changes the `50, 100, 150` (y-axis)color and size
+           axis.title.x = element_text(color = "black", size = 14, family = 'serif'), #changes axis title size and color
+           axis.title.y = element_text(color = "black", size = 14, angle = 90,family = 'serif'), 
+          axis.line.x.bottom = element_line(colour = "black"))
+
+fig6.2
+```
+######
+
+Figure 7
+```{r}
+library(rstatix)
+library(readr)
+with_loc <- read_csv("with_loc.csv")
+
+data3 <- (with_loc)
+
+mean <- data3$`Mean grain size`
+abb <- data3$`True plastics (not plastics and particles)`
+motu <- data3$Motu
+
+dat.m3 <-gather(data3, key = "variable", value = "abundance", 
+                '4000', '2000', '1000', '500', '250', '125', '63', '20')
+lines <- data.frame(z= c(0,1,4,10,181,8,4,0,0,17,
+                         0,0,1,0,0,0,2,2,1,1,
+                         8,3,1,1,0,5,0,2,3,9,
+                         2,1,4,0,1,1,1,1,0), 
+                    Motu = c("Tia’ra’aunu 1 (7)","Tia’ra’aunu 2 (8)","Tia’ra’aunu 3 (9)","Tia’ra’aunu 4 (10)","Tia’ra’aunu 5 (11)",
+                             "Tia’ra’aunu 6 (12)","Tia’ra’aunu 7 (13)","Rimatu’u 1 (38)","Rimatu’u 2 (39)","Rimatu’u 3 (40)","Aie 1 (26)",
+                             "Aie 2 (27)","Aie 3 (28)","Aie 4 (29)","Tauvini 1 (14)","Tauvini 2 (15)","Ahurea 1 (16)","Hira’a’anae 1 (17)",
+                             "Hira’a’anae 2 (18)","Hira’a’anae 3 (19)","Horoāterā 1 (20)","Horoāterā 3 (22)","Horoāterā 4 (23)",
+                             "Horoāterā 5 (24)","Horoāterā 6 (26)","Reiono 1 (32)","Reiono 2 (33)","Reiono 3 (34)","Tahuna rahi 1 (30)",
+                             "Tahuna rahi 2 (31)","Tahuna iti 1 (35)","Tahuna iti 2 (36)","Tahuna iti 3 (37)",
+                             "Onetahi 1 (1)","Onetahi 2 (2)","Onetahi 3 (3)","Honu’ea 1 (4)","Honu’ea 2 (5)","Honu’ea 3 (6)"))
+
+
+fig7 <- ggplot(dat.m3, aes(x=factor(x=variable, level=c('20', '63', '125', '250', '500', '1000', '2000', '4000')), y=abundance, fill = as.factor(loc))) + 
+  geom_bar(stat='identity')+ 
+  labs(x='Sieve Pore Size (um)',y='Mass of Sand on Sieve (g)') +
+  theme(axis.text.x = element_text(color = "black", size = 14, angle = 90, family = 'serif'), #changes the `S20, etc` color, size, angle
+        axis.text.y = element_text(color = "black", size = 14, family = 'serif'), #changes the `50, 100, 150` (y-axis)color and size
+        strip.text.x = element_text(size = 14, color = "black", family = 'serif'), #this changes the label color and size
+        axis.title.x = element_text(color = "black", size = 14, family = 'serif', face = "bold"), #changes axis title size and color
+        axis.title.y = element_text(color = "black", size = 14, family = 'serif', face = "bold")) + #changes axis title size and color
+  facet_wrap(~factor (Motu, levels=c("Aie 2 (27)","Aie 3 (28)","Hira’a’anae 2 (18)","Honu’ea 3 (6)","Horoāterā 3 (22)","Horoāterā 4 (23)",
+                                     "Horoāterā 5 (24)","Onetahi 1 (1)","Onetahi 3 (3)","Reiono 2 (33)","Reiono 3 (34)",
+                                     "Rimatu’u 1 (38)","Rimatu’u 2 (39)","Tahuna iti 1 (35)","Tahuna iti 2 (36)",
+                                     "Tahuna rahi 1 (30)","Tahuna rahi 2 (31)","Tia’ra’aunu 1 (7)","Tia’ra’aunu 2 (8)","Tia’ra’aunu 3 (9)",
+                                     "Ahurea 1 (16)","Aie 1 (26)","Aie 4 (29)","Hira’a’anae 1 (17)",
+                                     "Hira’a’anae 3 (19)","Honu’ea 1 (4)","Honu’ea 2 (5)","Horoāterā 1 (20)","Horoāterā 6 (26)",
+                                     "Onetahi 2 (2)","Reiono 1 (32)","Rimatu’u 3 (40)","Tahuna iti 3 (37)",
+                                     "Tia’ra’aunu 4 (10)","Tia’ra’aunu 5 (11)","Tia’ra’aunu 6 (12)","Tia’ra’aunu 7 (13)",
+                                     "Tauvini 1 (14)","Tauvini 2 (15)")))+
+  geom_abline(data = lines, aes(intercept = z, slope = 0, col = "Number of 
+Plastics (>1mm)")) +
+  scale_fill_manual(values = c("grey", "blue"))+
+  theme(legend.position = "right") + labs(fill = "Location") +
+  theme(strip.background = element_rect(fill = NA, color = NA),
+        panel.background = element_rect(fill = NA, color = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.spacing.x = unit(0, "lines"),
+        panel.spacing.y = unit(0, "lines"),
+        legend.text = element_text(size=14, color = "black", family = 'serif', face = "bold"), 
+        legend.title = element_text(size=14, color = "black", family = 'serif', face = "bold"), 
+        legend.key = element_blank())
+
+
+fig7.2 <- fig7 + scale_y_continuous("Sample Weight (g)", sec.axis = sec_axis(~ . +0,name = "Number of Plastics", derive(), breaks =c(0,50,150)))
+fig7.2
+
+```
+fig7.2 <- fig7 + scale_y_continuous("Sample Weight (g)", sec.axis = sec_axis(~ . +0,name = "Number of Plastics", derive(), breaks =c(0,50,150)))
+fig7.2
+#########################################################################################################################
+

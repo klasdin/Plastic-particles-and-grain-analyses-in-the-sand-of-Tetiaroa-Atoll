@@ -1,0 +1,116 @@
+---
+title: "Statistics for Tetiaroa sand manuscript"
+output: html_document
+date: "2025-10-22"
+---
+
+Poisson model
+```{r setup}
+library(MASS)
+library(faraway)
+library(readr)
+setwd("~/Library/CloudStorage/OneDrive-UW/UW - Copy/Paper prep/Tetiaroa paper prep/paper prep/Final R scrips")
+limited <- read_csv("limited.csv")
+View(limited)
+
+grain <- limited$`D50 (µm)`
+kgs <- limited$`Kgs sand`
+Abundance <- limited$Abundance
+true <- limited$`True plastics (not plastics and particles)`
+name <- limited$Name #motu name 
+motu <- limited$Motu #site number 1-40
+loc <- limited$loc #inside vs outside
+
+m1 <- glm(true ~ loc + grain + offset(kgs), data = limited, family = "poisson")
+summary(m1)
+sumary(m1)
+
+```
+
+Here I am looking at the abundance by site (n=39) for lagoon-facing and ocean-facing
+```{r}
+lagoon <- c(4.472271914,89.33859822,3.470715835,1.752080596,5.482102548,0,0,0,0,
+0.657030223,0.68540096,0.407000407,1.901592584,0,1.893939394,
+1.801801802,0.288766965,0.394477318,0.315159155)
+
+ocean <- c(0,0.455580866,1.62601626,0,0,0,0.64683053,0.751879699,
+1.066098081,0.411184211,0.48947626,0,0.665114732,0.992720053,
+3.297911323,0.666888963,0.31075202,0,0.4199916,0 )
+
+n1 <- length(lagoon)
+n2 <- length(ocean)
+var1 <- var(lagoon)
+var2 <- var(ocean)
+mean1 <- mean(lagoon)
+mean2 <- mean(ocean)
+sd1 <-sd(lagoon)
+sd2 <- sd(ocean)
+```
+
+#since p-value is less (<)0.05, are not normally distributed
+```{r}
+shapiro.test(lagoon) #since p-value is less than 0.05, not normally distributed
+shapiro.test(ocean)#since p-value is less than 0.05, not normally distributed
+```
+
+#use Mann-Whitney test 
+```{r}
+wilcox.test(x = lagoon, y = ocean, paired = FALSE, alternative="two.sided")
+```
+#since p-value is not significant, there is no significance between the two groups
+
+#GRAIN SIZE CORRELATIONS
+```{r}
+#we are testing for normality for grain size distribution
+#import data
+library(dplyr)
+
+df <- limited$`D50 (µm)`
+df2 <- limited$Abundance
+
+
+
+shapiro.test(as.numeric(df))# since p-value is less than 0.05, not normally distributed
+shapiro.test(as.numeric(df2)) #since p-value is less than 0.05, not normally distributed
+
+```
+#here we will go the Spearman correlation
+# Using cor()
+# Taking two numeric
+# Vectors with same length
+
+#this correlation looked at the x1 = D50 to the number of pieces/kg (abundance) per site 
+```{r}
+#x is showing the mean grain size per kgs
+#y is showing the number of pieces per kg of sand per collection
+#since p-value is less than 0.05, not normally distributed
+
+shapiro.test(as.numeric(df))
+shapiro.test(as.numeric(df2))
+
+# Calculating
+# Correlation coefficient
+# Using cor() method
+#if normally distributed then use pearson 
+
+result1 <- cor(df, df2, method = "spearman")
+print(result1)
+
+res1 <- cor.test (df,df2, method = "spearman", exact=FALSE)
+print(res1)    #since p-value is larger than 0.05, there is no correlation between 2  
+corrplot(res1)
+
+```
+
+
+```{r}
+library(rstatix)
+Pl2 <- Just_plastics[1:12, 48:61]
+da.Pl2 <- gather(Pl2, key = "variable", value = "abundance", 
+                'abFib', 'abFrag', 'AbFilm', 'AbFoam', 'AbPellet')
+
+abundance
+dunn <- da.Pl2 %>% 
+  dunn_test(abundance ~ variable,p.adjust.method = "bonferroni") 
+dunn
+```

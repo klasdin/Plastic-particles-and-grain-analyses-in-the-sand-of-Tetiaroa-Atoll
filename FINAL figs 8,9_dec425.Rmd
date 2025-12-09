@@ -1,0 +1,685 @@
+---
+title: "Settling_velocity_2025.09.08"
+output: html_document
+date: "2025-09-08"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+# This code is modified after Cantine et al. (2021), doi: https://doi.org/10.2110/jsr.2020.153
+# Code was modified in July 2025 by Marjorie Cantine and Kat Lasdin. 
+# The goal of this code is as follows: 
+# First section of code: plot settling velocity against grain size as a function of different sediment types (plastics, shape factors, roundness).
+# Second section of code: use D50 sand grain sizes measured from sites in Tetiaroa for Lasdin et al. (in prep) to calculate settling-veloctiy equivalent sizes for plastic types.  
+
+# Load libraries 
+library("ggplot2")
+library(here)
+library("readr")
+
+here()
+```
+
+```{r Defining constants, echo = FALSE, warning=FALSE, include= FALSE}
+
+#In this section, we begin working towards a figure showing the different settling velocities of plastics and aragonite, depending on grain size and on fluid density (this model only considers water). 
+
+#To realize this, we use an empirically-informed relationship calculated by Dietrich 1982 which connects non-dimensional grain size (D*) to non-dimensional settling velocity (ws*). The inputs to this calculation include sediment density, fluid density, and the dynamic and kinematic viscosity of water.
+
+g <- 9.80665 #m/s^2 #gravity
+g <- g * 100 #cm/s^2
+
+dynamic_v_water <- 1.002*10^-3 #dynamic viscosity of water at 20 degrees C and 1 atm; kg/m-s 
+dynamic_v_water <- dynamic_v_water *10 #convert to g/cm-s
+
+kinematic_v_water <- 1.004 * 10^-6 #m^2/s, kinematic viscosity of water at 20 deg C
+kinematic_v_water <- kinematic_v_water * 10000 #convert to cm^2/s
+
+rho_water <- 1020 #kg/m^3; density of seawater
+rho_water <- rho_water / 1020 #g/cm^3; density of seawater 
+
+#The different sediment types considered in this model include carbonate sand and plastics. 
+
+#We assume that the carbonate sand on Tetiaroa is made of calcite and aragonite, two polymorphs of calcium carbonate. These polymorphs have slightly different densities: approximately 2.7 g/cm3 for calcite and 2.9 g/cm3 for aragonite. We can consider both endmembers, with the true density of sand on Tetiaroa intermediate between them.   
+
+rho_aragonite <- 2930 #2947 #kg/m^3
+# Reference: https://www.mindat.org/min-307.html
+rho_aragonite <- rho_aragonite / 1000 #g/cm^3
+
+rho_calcite <- 2710 #kg/m^3
+# Reference: https://www.mindat.org/min-859.html
+rho_calcite <- rho_calcite / 1000 #g/cm^3
+
+# For microplastics, we assume the following densities. 
+# Densities as tabulated by Wardinski (2024), https://www.jstor.org/stable/community.38351556?seq=1
+# A limitation of this method is that it cannot find a settling velocity for materials less dense than water. #These don't settle. They float. 
+# We only consider plastic types with densities greater than water.  
+
+rho_PS <- 1050 #kg/m^3 #as tabulated by Wardinski (2024), who cites Andrady, 2011
+rho_PS <- rho_PS / 1000 #g/cm^3
+
+rho_Nylon <- 1135 #kg/m^3 #midpoint of range for nylon/polyamide tabulated by Wardinski (2024), who cites Enders et al., 2015; Enders et al. 2015 gives range of 1120-1150 kg/m^3 for polyamide 
+rho_Nylon <- 1135 / 1000 #g/cm^3
+
+rho_PETE <- 1390 #kg/m^3 #midpoint of range tabulated by Wardinski (2024), who cites Andrady, 2011 and Enders et al., 2015; Andrady 2011 gives 1370 kg/m^3; Enders et al. gives range 1380-1.41 kg/m^3
+rho_PETE <- 1390 / 1000 #g/cm^3
+
+#citations: 
+# Andrady 2011 https://doi.org/10.1016/j.marpolbul.2011.05.030
+# Enders et al. 2015 http://dx.doi.org/10.1016/j.marpolbul.2015.09.027
+
+
+#Corey Shape Factors (CSF). The shape of a grain also determines its settling velocity. 
+# based on Dietrich 1982 paper a nearly spherical CSF is 0.9. 
+#this comes from a thesis (https://mountainscholar.org/items/dcbd5772-5c13-4ebf-ac6e-a25e2befc739)
+CSF_aragonite <- 0.7 #estimate for natural grains
+CSF_calcite <- 0.7 #estimate for natural grains
+
+# The CSF for microplastics varies widely, from values near zero to values near 1 (the range of CSF).
+# One laboratory study of microplastics (n = 699) found an average CSF of 0.42, with a max of 1 and a min of 0.02. https://doi.org/10.1016/j.marpolbul.2022.113449
+# Another laboratory study of microplastics found that sinking particles had CSFs ranging from 0.10 to 1, and that sinking particles with low CSFs deviated significantly from the "expected" settling path. https://doi.org/10.1021/acs.est.8b06794 
+# Another laboratory study of microplastics found CSFs that ranged from 0.03 to 0.85. This study also notes that the Dietrich settling velocity function performs well for plastics with relatively high CSFs, but fails to perform well at lower CSFs. They articulate a novel formulation of settling velocity specifically focused on microplastics. https://doi.org/10.1016/j.envpol.2021.118068 
+
+# The most abundant microplastic morphologies reported from Tetiaroa are fibers and fragments, implying a wide range of CSFs. For now, let's consider all plastic CSFs = 0.7, equivalent to the natural mineral grains. This is within the range of good performance for the Dietrich settling velocity, and we can return to low-CSF grains down the line. 
+
+CSF_PS <- 0.7
+CSF_Nylon <- 0.7
+CSF_PETE <- 0.7 
+
+
+# The roundness of grains also determines their settling velocity. This is reported by Dietrich using the Powers roundness index. Note that this is a distinct roundness index from other scales, which run from 0-1. 
+# The Powers roundness index is defined such that 0 = perfectly angular and 6.0 = perfectly smooth 
+#crushed mineral grains are something like 2.0; 3.5 is used by Dietrich 1982 as an estimate for natural mineral grains.
+# One study of microplastics found Powers roundness indices of 1-6. Spheres and pellets ranged from 2.5-6, fibers had a Powers roundness index of 1, and fragments ranged from 1.5-3.8.  (DOI: 10.1021/acs.est.8b06794)
+# We will keep the same roundness index for microplastics as for natural mineral grains and examine the effect of this parameter on settling velocity later. 
+
+P_aragonite <- 3.5
+P_calcite  <- 3.5
+
+P_PS <- 3.5
+P_Nylon <- 3.5
+P_PETE <- 3.5
+
+```
+
+```{r Dietrich settling velocity plot} 
+### Now, begin calculating dimensionless quantities D* and ws* as defined by Dietrich 1982. 
+###
+
+#define a vector of diameters; this will be the x-axis of our final plot 
+grain_size_vector <- 1:100000 #microns
+
+#define a formula to find D*, the dimensionless grain size, Dietrich 1982 equation 6
+#input as defined here is in cm, g, s --> output is dimensionless 
+dietrich_Dstar <- function(D, rho_mineral, rho_fluid, kinematic_v_fluid) {
+  dstar <- (rho_mineral - rho_fluid) * g * (D^3)
+  dstar <- dstar/(rho_fluid * kinematic_v_fluid^2)
+  return(dstar)
+}
+
+#Calculate D* for minerals + plastics remember to convert grain size from microns to cm
+Dstar_vector_aragonite <- dietrich_Dstar(grain_size_vector/10000, rho_aragonite, rho_water, kinematic_v_water) #convert diameter from microns into cm
+
+Dstar_vector_calcite <- dietrich_Dstar(grain_size_vector/10000, rho_calcite, rho_water, kinematic_v_water) #convert diameter from microns into cm
+
+Dstar_vector_PS <- dietrich_Dstar(grain_size_vector/10000, rho_PS, rho_water, kinematic_v_water) #convert diameter from microns into cm
+
+Dstar_vector_Nylon <- dietrich_Dstar(grain_size_vector/10000, rho_Nylon, rho_water, kinematic_v_water) #convert diameter from microns into cm
+
+Dstar_vector_PETE <- dietrich_Dstar(grain_size_vector/10000, rho_PETE, rho_water, kinematic_v_water) #convert diameter from microns into cm
+
+# Dietrich 1982 uses 3 parameters to fit a regression of D* and ws* 
+# They are R1, R2, and R3
+# We will calculate them each individually for each value of D* 
+
+#R1 describes the role of grain density and size in determining settling velocity 
+#Equation 9 in Dietrich 1982 describes this relationship 
+#input and output are dimensionless quantities 
+dietrich_R1 <- function(dstar) {
+  x <- log10(dstar)
+  R1 <- (-3.76715 + 1.92944*x - 0.09815*x^2 - 0.00575*x^3 + 0.00056*x^4)
+  return(R1)
+}
+
+#Calculate R1 for minerals + plastics in water 
+R1_aragonite <- dietrich_R1(Dstar_vector_aragonite) 
+
+R1_calcite <- dietrich_R1(Dstar_vector_calcite) 
+
+R1_PS <- dietrich_R1(Dstar_vector_PS) 
+
+R1_Nylon <- dietrich_R1(Dstar_vector_Nylon) 
+
+R1_PETE <- dietrich_R1(Dstar_vector_PETE) 
+
+
+
+#R2 describes the role of grain shape in determining settling velocity 
+#Equation 16 in Dietrich 1982 describes this relationship 
+#input and output are dimensionless quantities
+dietrich_R2 <- function(dstar, CSF) {
+  x <- log10(dstar)
+  R2 <- log10((1-(1-CSF)/0.85)) - (1-CSF)^(2.3) * tanh(x - 4.6) +(x-4.6)*0.3*(0.5-CSF)*(1-CSF)^(2)
+  return(R2)
+}
+
+#Calculate R2 for minerals and plastics in water             
+R2_aragonite <- dietrich_R2(Dstar_vector_aragonite, CSF_aragonite) 
+
+R2_calcite <- dietrich_R2(Dstar_vector_calcite, CSF_calcite) 
+ 
+R2_PS <- dietrich_R2(Dstar_vector_PS, CSF_PS) 
+
+R2_Nylon <- dietrich_R2(Dstar_vector_Nylon, CSF_Nylon) 
+
+R2_PETE <- dietrich_R2(Dstar_vector_PETE, CSF_PETE) 
+
+
+#R3 describes the role of grain angularity in determining settling velocity 
+#Equation 18 in Dietrich 1982 describes this relationship 
+#input and output are dimensionless quantities
+dietrich_R3 <- function(dstar, CSF, P) {
+  x <- log10(dstar)
+  R3 <- (0.65 - (tanh(x - 4.6)*CSF/2.83))^(1 + (3.5-P)/2.5)
+  return(R3)
+}
+dietrich_R3 
+
+#Calculate R3 for minerals + plastics in water    
+R3_aragonite <- dietrich_R3(Dstar_vector_aragonite, CSF_aragonite, P_aragonite) #convert diameter from microns into cm
+
+R3_calcite <- dietrich_R3(Dstar_vector_calcite, CSF_calcite, P_calcite) #convert diameter from microns into cm
+
+R3_PS <- dietrich_R3(Dstar_vector_PS,  CSF_PS, P_PS) #convert diameter from microns into cm
+
+R3_Nylon <- dietrich_R3(Dstar_vector_Nylon,  CSF_Nylon, P_Nylon) #convert diameter from microns into cm
+  
+R3_PETE <- dietrich_R3(Dstar_vector_PETE,  CSF_PETE, P_PETE) #convert diameter from microns into cm
+
+
+#Equation 19 in Dietrich 1982 describes how R1, R2 and R3 interact with D* to yield ws* 
+#input and output are dimensionless quantities
+dietrich_final <- function(R1, R2, R3) {
+  Wstar <- R3*10^(R1 + R2)
+  return(Wstar)}
+
+#Calculate W* for plastics and minerals in air and water             
+Wstar_vector_aragonite <- dietrich_final(R1_aragonite, R2_aragonite, R3_aragonite)
+Wstar_vector_calcite <- dietrich_final(R1_calcite, R2_calcite, R3_calcite)
+
+Wstar_vector_PS <- dietrich_final(R1_PS, R2_PS, R3_PS)
+
+Wstar_vector_Nylon <- dietrich_final(R1_Nylon, R2_Nylon, R3_Nylon)
+
+Wstar_vector_PETE<- dietrich_final(R1_PETE, R2_PETE, R3_PETE)
+
+#Now we dimensionalize these quantities 
+#We use equation 5 from Dietrich to solve for ws from ws*
+#This gives us the y-axis for the graph we want to make 
+#input is in g, cm, s --> output in cm/s
+dietrich_w <- function(Wstar, rho_mineral, rho_fluid, kinematic_v_fluid) {
+  ws <- Wstar * (rho_mineral - rho_fluid) * g * kinematic_v_fluid
+  ws <- ws/rho_fluid
+  ws <- (ws)^(1/3)
+  return(ws)
+}
+
+#Solve for ws for minerals and plastics in water. This has units of cm/s      
+ws_vector_aragonite_dietrich <- dietrich_w(Wstar_vector_aragonite, rho_aragonite, rho_water, kinematic_v_water)  
+
+ws_vector_calcite_dietrich <- dietrich_w(Wstar_vector_calcite, rho_calcite, rho_water, kinematic_v_water)  
+
+ws_vector_PS_dietrich <- dietrich_w(Wstar_vector_PS, rho_PS, rho_water, kinematic_v_water)  
+
+ws_vector_Nylon_dietrich <- dietrich_w(Wstar_vector_Nylon, rho_Nylon, rho_water, kinematic_v_water)  
+
+ws_vector_PETE_dietrich <- dietrich_w(Wstar_vector_PETE, rho_PETE, rho_water, kinematic_v_water)  
+
+# Now, let's test the Francalanci equations vs the Dietrich equations 
+# Francalanci et al. 2021: https://doi.org/10.1016/j.envpol.2021.118068
+
+# General formula: CSF = #c/sqrt(a*b) 
+
+# Calculate a, b, and c axes of the grains for each of three cases. 
+# Case 1 will be a fiber with b = c and CSF = 0.1. 
+CSF_case1 <- .1  # Set CSF for this grain class.
+a <- seq(1, 100000000, by = 100) #microns; longest axis
+b <- (CSF_case1^2 * a) #microns; medium axis
+c <- b #microns; shortest axis
+
+#Case 2 will be a disc with a = b and CSF = 0.5
+CSF_case2 <- 0.5
+a2 <- seq(1, 100000000, by = 100) #microns; longest axis
+b2 <- a2 #microns; medium axis
+c2 <- CSF_case2 * a2 #microns; shortest axis
+
+#Case 3 will be a sphere with a = b = c and CSF = 1 
+CSF_case3 <- 1 
+a3 <- seq(1, 100000000, by = 100) #microns; longest axis
+b3 <- a3 #microns; medium axis
+c3 <- b3 #CSF_case3 * a3 #microns; shortest axis
+
+# Use equation 17 of Francalani et al. 2021 to calculate the shape factor E. 
+Francalanci_E_case1 <- (a^2 + b^2 + c^2)/3
+Francalanci_E_case1 <- Francalanci_E_case1^(-1/2)
+Francalanci_E_case1 <- a * Francalanci_E_case1
+
+Francalanci_E_case2 <- (a2^2 + b2^2 + c2^2)/3
+Francalanci_E_case2 <- Francalanci_E_case2^(-1/2)
+Francalanci_E_case2 <- a2 * Francalanci_E_case2
+
+Francalanci_E_case3 <- (a3^2 + b3^2 + c3^2)/3
+Francalanci_E_case3 <- Francalanci_E_case3^(-1/2)
+Francalanci_E_case3 <- a3 * Francalanci_E_case3
+
+# Use equation 16 of Francalani et al. 2021 to calculate the factor C1. 
+Francalanci_C1_case1 <- 18 * Francalanci_E_case1 ^ (-0.38)
+Francalanci_C1_case2 <- 18 * Francalanci_E_case2 ^ (-0.38)
+Francalanci_C1_case3 <- 18 * Francalanci_E_case3 ^ (-0.38)
+
+# Use equation 20 of Francalani et al. 2021 to calculate the factor C2. 
+Francalanci_C2_case1 <- 0.3708 * CSF_case1 ^ (-0.1602)
+Francalanci_C2_case2 <- 0.3708 * CSF_case2 ^ (-0.1602)
+Francalanci_C2_case3 <- 0.3708 * CSF_case3 ^ (-0.1602)
+
+# Use equation 21 of Francalani et al. 2021 to calculate the exponent n. 
+Francalanci_n_case1 <- 0.4942 * CSF_case1 ^ (-0.059)
+Francalanci_n_case2 <- 0.4942 * CSF_case2 ^ (-0.059)
+Francalanci_n_case3 <- 0.4942 * CSF_case3 ^ (-0.059)
+
+# Submerged relative density of particle for Francalanci equations. 
+Francalanci_R_PETE <- (rho_PETE - rho_water) / (rho_water)
+Francalanci_R_Nylon <- (rho_Nylon - rho_water) / (rho_water)
+Francalanci_R_PS <- (rho_PS - rho_water) / (rho_water)
+
+# Now we need to calculate a reference grain diameter for our particle. Francalanci et al. do this using their equation 19. 
+Francalanci_Dg_case1 <- a * CSF_case1^(0.34) * (b/a)^(1/2) # units of microns
+Francalanci_Dg_case2 <- a2 * CSF_case2^(0.34) * (b2/a2)^(1/2)
+Francalanci_Dg_case3 <- a3 * CSF_case3^(0.34) * (b3/a3)^(1/2)
+
+# Find D* for this grain size -- remember to convert diameter from microns into meters, g into m/s, and kinematic viscosity into m/s^2 all back into SI units, for Francalanci equations (earlier we converted them into cm) 
+Dstar_Francalanci_case1_PETE <- Francalanci_Dg_case1/10^6 * ((g/100) * Francalanci_R_PETE / (kinematic_v_water / 10000)^2)^(1/3)
+Dstar_Francalanci_case2_PETE <- Francalanci_Dg_case2/10^6 * ((g/100) * Francalanci_R_PETE / (kinematic_v_water / 10000)^2)^(1/3)
+Dstar_Francalanci_case3_PETE <- Francalanci_Dg_case3/10^6 * ((g/100) * Francalanci_R_PETE / (kinematic_v_water / 10000)^2)^(1/3)
+
+Dstar_Francalanci_case1_Nylon <- Francalanci_Dg_case1/10^6 * ((g/100) * Francalanci_R_Nylon / (kinematic_v_water / 10000)^2)^(1/3)
+Dstar_Francalanci_case2_Nylon <- Francalanci_Dg_case2/10^6 * ((g/100) * Francalanci_R_Nylon / (kinematic_v_water / 10000)^2)^(1/3)
+Dstar_Francalanci_case3_Nylon <- Francalanci_Dg_case3/10^6 * ((g/100) * Francalanci_R_Nylon / (kinematic_v_water / 10000)^2)^(1/3)
+
+Dstar_Francalanci_case1_PS <- Francalanci_Dg_case1/10^6 * ((g/100) * Francalanci_R_PS / (kinematic_v_water / 10000)^2)^(1/3)
+Dstar_Francalanci_case2_PS <- Francalanci_Dg_case2/10^6 * ((g/100) * Francalanci_R_PS / (kinematic_v_water / 10000)^2)^(1/3)
+Dstar_Francalanci_case3_PS <- Francalanci_Dg_case3/10^6 * ((g/100) * Francalanci_R_PS / (kinematic_v_water / 10000)^2)^(1/3)
+
+# Use equation 18 of Francalanci et al. 2021 to calculate W*. 
+Wstar_Francalanci_case1_PETE <- Dstar_Francalanci_case1_PETE^2 / (Francalanci_C1_case1 + (0.75 * Francalanci_C2_case1 * Dstar_Francalanci_case1_PETE^3)^Francalanci_n_case1)
+Wstar_Francalanci_case2_PETE <- Dstar_Francalanci_case2_PETE^2 / (Francalanci_C1_case2 + (0.75 * Francalanci_C2_case2 * Dstar_Francalanci_case2_PETE^3)^Francalanci_n_case2)
+Wstar_Francalanci_case3_PETE <- Dstar_Francalanci_case3_PETE^2 / (Francalanci_C1_case3 + (0.75 * Francalanci_C2_case3 * Dstar_Francalanci_case3_PETE^3)^Francalanci_n_case3) 
+
+Wstar_Francalanci_case1_Nylon <- Dstar_Francalanci_case1_Nylon^2 / (Francalanci_C1_case1 + (0.75 * Francalanci_C2_case1 * Dstar_Francalanci_case1_Nylon^3)^Francalanci_n_case1)
+Wstar_Francalanci_case2_Nylon <- Dstar_Francalanci_case2_Nylon^2 / (Francalanci_C1_case2 + (0.75 * Francalanci_C2_case2 * Dstar_Francalanci_case2_Nylon^3)^Francalanci_n_case2)
+Wstar_Francalanci_case3_Nylon <- Dstar_Francalanci_case3_Nylon^2 / (Francalanci_C1_case3 + (0.75 * Francalanci_C2_case3 * Dstar_Francalanci_case3_Nylon^3)^Francalanci_n_case3)
+
+Wstar_Francalanci_case1_PS <- Dstar_Francalanci_case1_PS^2 / (Francalanci_C1_case1 + (0.75 * Francalanci_C2_case1 * Dstar_Francalanci_case1_PS^3)^Francalanci_n_case1)
+Wstar_Francalanci_case2_PS <- Dstar_Francalanci_case2_PS^2 / (Francalanci_C1_case2 + (0.75 * Francalanci_C2_case2 * Dstar_Francalanci_case2_PS^3)^Francalanci_n_case2)
+Wstar_Francalanci_case3_PS <- Dstar_Francalanci_case3_PS^2 / (Francalanci_C1_case3 + (0.75 * Francalanci_C2_case3 * Dstar_Francalanci_case3_PS^3)^Francalanci_n_case3)
+
+# Calculate a settling velocity using Francalanci et al. 2021. #units are m/s
+ws_Francalanci_case1_PETE <- Wstar_Francalanci_case1_PETE * ((g/100) * Francalanci_R_PETE * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case1_PETE <- ws_Francalanci_case1_PETE * 100 # convert to cm/s 
+ws_Francalanci_case2_PETE <- Wstar_Francalanci_case2_PETE * ((g/100) * Francalanci_R_PETE * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case2_PETE <- ws_Francalanci_case2_PETE * 100 # convert to cm/s
+ws_Francalanci_case3_PETE <- Wstar_Francalanci_case3_PETE * ((g/100) * Francalanci_R_PETE * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case3_PETE <- ws_Francalanci_case3_PETE * 100 # convert to cm/s
+
+ws_Francalanci_case1_Nylon <- Wstar_Francalanci_case1_Nylon * ((g/100) * Francalanci_R_Nylon * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case1_Nylon <- ws_Francalanci_case1_Nylon * 100 # convert to cm/s 
+ws_Francalanci_case2_Nylon <- Wstar_Francalanci_case2_Nylon * ((g/100) * Francalanci_R_Nylon * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case2_Nylon <- ws_Francalanci_case2_Nylon * 100 # convert to cm/s
+ws_Francalanci_case3_Nylon <- Wstar_Francalanci_case3_Nylon * ((g/100) * Francalanci_R_Nylon * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case3_Nylon <- ws_Francalanci_case3_Nylon * 100 # convert to cm/s
+
+ws_Francalanci_case1_PS <- Wstar_Francalanci_case1_PS * ((g/100) * Francalanci_R_PS * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case1_PS <- ws_Francalanci_case1_PS * 100 # convert to cm/s 
+ws_Francalanci_case2_PS <- Wstar_Francalanci_case2_PS * ((g/100) * Francalanci_R_PS * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case2_PS <- ws_Francalanci_case2_PS * 100 # convert to cm/s
+ws_Francalanci_case3_PS <- Wstar_Francalanci_case3_PS * ((g/100) * Francalanci_R_PS * (kinematic_v_water / 10000))^(1/3)
+ws_Francalanci_case3_PS <- ws_Francalanci_case3_PS * 100 # convert to cm/s
+
+
+#combine these data together into a single data table for plotting purposes 
+data2plot_dietrich <- data.frame(grain_size_vector, #microns
+                            ws_vector_aragonite_dietrich, #cm/s
+                            ws_vector_calcite_dietrich, #cm/s
+                            ws_vector_PS_dietrich, #cm/s
+                            ws_vector_Nylon_dietrich, #cm/s
+                            ws_vector_PETE_dietrich #cm/s
+                            ) #cm/s
+                           
+data2plot_Francalanci <- data.frame(Francalanci_Dg_case1, #microns
+                                    ws_Francalanci_case1_PETE,#cm/s
+                                    ws_Francalanci_case1_Nylon, #cm/s
+                                    ws_Francalanci_case1_PS, #cm/s
+                                    Francalanci_Dg_case2, #microns
+                                    ws_Francalanci_case2_PETE,#cm/s
+                                    ws_Francalanci_case2_Nylon, #cm/s
+                                    ws_Francalanci_case2_PS, #cm/s
+                                    Francalanci_Dg_case3, #microns
+                                    ws_Francalanci_case3_PETE,#cm/s
+                                    ws_Francalanci_case3_Nylon, #cm/s
+                                    ws_Francalanci_case3_PS #cm/s
+                                    ) 
+
+
+#rename the variables 
+names(data2plot_dietrich) <- c('grain_diameter', 'ws_aragonite_water_dietrich', 'ws_calcite_water_dietrich', 
+                          'ws_PS_water_dietrich','ws_Nylon_water_dietrich', 'ws_PETE_water_dietrich')
+
+#define colors for plotting
+colors <- c( 'Aragonite_water_Dietrich' = '#E69F00', 
+             'Calcite_water_Dietrich' = 'gray50',
+             'PS_water_Dietrich' = '#56B4E9',
+             'Nylon_water_Dietrich' = "#000000",
+            'PETE_water_Dietrich' = '#009E73')
+
+#check plot against figure 4 of Francalanci 
+plot(x = Dstar_Francalanci_case1_PETE, 
+      y = Wstar_Francalanci_case1_PETE, 
+      type = "l", 
+      log = "xy",
+      xlim = c(1, 100),
+      ylim = c(.1, 100))
+
+#plot the result 
+SettlingVelocity_v_GrainSize_plot1 <-ggplot(data2plot_dietrich, aes(x = grain_diameter, y = ws_vector_aragonite_water_dietrich)) + 
+  theme_bw() +
+     theme(aspect.ratio= 1,
+         panel.grid.major = element_blank(),
+         panel.grid.minor = element_blank(),
+         panel.border  = element_rect(colour = "black", fill=NA, size=.5),
+         axis.line = element_line(colour = "black", size=.5),
+         axis.text.x = element_text(color = 'black', size = 10), 
+                                   # margin=unit(c(0.2, 0.2,0.2,0.2), "cm")),
+         axis.text.y = element_text(color = 'black', size = 10), 
+                                    # margin=unit(c(0.25, 0.25,0.25,0.25), "cm")),
+         axis.ticks = element_line(color = "black"), 
+         plot.title = element_text(size = 12),
+         panel.background = element_blank(),
+         axis.title = element_text(face = "bold"),
+         axis.text.x.top = element_blank(), 
+         axis.text.y.right = element_blank(), 
+         axis.ticks.x.top = element_line(color = "black"),
+         axis.ticks.y.right = element_line(color = "black"),
+         axis.ticks.length=unit(-0.15, "cm")) +
+    theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+panel.background = element_blank(), axis.line = element_line(colour = "black")) +
+  geom_line(data2plot_dietrich, mapping = aes(y = ws_aragonite_water_dietrich, x = grain_diameter, color = 'Aragonite_water_Dietrich'), size = 1)  +
+    geom_line(data2plot_dietrich, mapping = aes(y = ws_calcite_water_dietrich, x = grain_diameter, color = 'Calcite_water_Dietrich'), size = 1)  +
+  geom_line(data2plot_dietrich, mapping = aes(y = ws_PS_water_dietrich, x = grain_diameter, color = 'PS_water_Dietrich'), size = 1)  +
+  geom_line(data2plot_dietrich, mapping = aes(y = ws_Nylon_water_dietrich, x = grain_diameter, color = 'Nylon_water_Dietrich'), size = 1) +
+  geom_line(data2plot_dietrich, mapping = aes(y = ws_PETE_water_dietrich, x = grain_diameter, color = 'PETE_water_Dietrich'), size = 1) +
+  geom_segment(aes(x = 401.7, y = 0, xend = 401.7, yend = 5.54, colour = "segment"), colour = "#CC79A7", linetype = 2)+ 
+  geom_segment(aes(x = -Inf, y = 5.54, xend = Inf, yend = 5.54, colour = "segment"),colour = "#CC79A7", linetype = 2)+
+  xlab('nominal grain diameter, microns')+ 
+  ylab('settling velocity, cm/s') + 
+  labs(color = "Color")+
+  scale_color_manual(values = colors) +
+  scale_x_continuous(expand = c(0,0),
+                     limits = c(0, 10000),
+                     sec.axis = sec_axis(trans=~.*1)) +
+  scale_y_log10(expand = c(0,0),
+                     limits = c(.0001, 50),
+                     labels = scales::label_log(),
+                     sec.axis = sec_axis(trans=~.*1))
+
+#define colors for plotting
+colors <- c( 'Aragonite_water_Dietrich' = '#E69F00', 
+             'Calcite_water_Dietrich' = 'gray50',
+             'PS_water_Francalanci' = '#56B4E9',
+             'Nylon_water_Francalanci' = "#000000",
+            'PETE_water_Francalanci' = '#009E73')
+
+SettlingVelocity_v_GrainSize_plot2 <-ggplot(data2plot_dietrich, aes(x = grain_diameter, y = ws_vector_aragonite_water_dietrich)) + 
+  theme_bw() +
+     theme(aspect.ratio= 1,
+         panel.grid.major = element_blank(),
+         panel.grid.minor = element_blank(),
+         panel.border  = element_rect(colour = "black", fill=NA, size=.5),
+         axis.line = element_line(colour = "black", size=.5),
+         axis.text.x = element_text(color = 'black', size = 10), 
+                                   # margin=unit(c(0.2, 0.2,0.2,0.2), "cm")),
+         axis.text.y = element_text(color = 'black', size = 10), 
+                                    # margin=unit(c(0.25, 0.25,0.25,0.25), "cm")),
+         axis.ticks = element_line(color = "black"), 
+         plot.title = element_text(size = 12),
+         panel.background = element_blank(),
+         axis.title = element_text(face = "bold"),
+         axis.text.x.top = element_blank(), 
+         axis.text.y.right = element_blank(), 
+         axis.ticks.x.top = element_line(color = "black"),
+         axis.ticks.y.right = element_line(color = "black"),
+         axis.ticks.length=unit(-0.15, "cm")) +
+    theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+panel.background = element_blank(), axis.line = element_line(colour = "black")) +
+  geom_line(data2plot_dietrich, mapping = aes(y = ws_aragonite_water_dietrich, x = grain_diameter, color = 'Aragonite_water_Dietrich'), size = 1)  +
+    geom_line(data2plot_dietrich, mapping = aes(y = ws_calcite_water_dietrich, x = grain_diameter, color = 'Calcite_water_Dietrich'), size = 1)  +
+  # geom_line(data2plot_dietrich, mapping = aes(y = ws_PS_water_dietrich, x = grain_diameter, color = 'PS_water_Dietrich'), size = 1)  +
+  # geom_line(data2plot_dietrich, mapping = aes(y = ws_Nylon_water_dietrich, x = grain_diameter, color = 'Nylon_water_Dietrich'), size = 1) +
+  # geom_line(data2plot_dietrich, mapping = aes(y = ws_PETE_water_dietrich, x = grain_diameter, color = 'PETE_water_Dietrich'), size = 1) +
+      geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case1_PETE, x = a, color = 'PETE_water_Francalanci', linetype = 'case1'), size = 1) + 
+        geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case1_Nylon, x = a, color = 'Nylon_water_Francalanci', linetype = 'case1'), size = 1) +
+          geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case1_PS, x = a, color = 'PS_water_Francalanci', linetype = 'case1'), size = 1) +
+        geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case2_PETE, x = a2, color = 'PETE_water_Francalanci', linetype = 'case2'), size = 1) +
+        geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case2_Nylon, x = a2, color = 'Nylon_water_Francalanci', , linetype = 'case2'), size = 1) +
+          geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case2_PS, x = a2, color = 'PS_water_Francalanci', , linetype = 'case2'), size = 1) +
+          geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case3_PETE, x = a3, color = 'PETE_water_Francalanci', linetype = 'case3'), size = 1) +
+        geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case3_Nylon, x = a3, color = 'Nylon_water_Francalanci', linetype = 'case3'), size = 1) +
+          geom_line(data2plot_Francalanci, mapping = aes(y = ws_Francalanci_case3_PS, x = a3, color = 'PS_water_Francalanci', linetype = 'case3'),  size = 1) +
+    geom_segment(aes(x = 401.7, y = 0, xend = 401.7, yend = 5.54, colour = "segment"), colour = "maroon", linetype = 2, size = 1)+ 
+  geom_segment(aes(x = -Inf, y = 5.54, xend = Inf, yend = 5.54, colour = "segment"),colour = "maroon", linetype = 2, size = 1)+
+  xlab('grain diameter, microns [sand]; longest axis, microns [microplastics]')+ 
+  ylab('settling velocity, cm/s') + 
+  labs(color = "Color")+
+  scale_color_manual(values = colors) +
+  scale_linetype_manual(values = c("case1" = "solid", "case2" = "twodash", "case3" = "dotted")) +
+  scale_x_continuous(expand = c(0,0),
+                     limits = c(0, 15000),
+                     sec.axis = sec_axis(trans=~.*1)) +
+  scale_y_log10(expand = c(0,0),
+                     limits = c(.0001, 75),
+                     labels = scales::label_log(),
+                     sec.axis = sec_axis(trans=~.*1))
+
+plot(SettlingVelocity_v_GrainSize_plot1)
+ggsave("SettlingVelocity_v_GrainSize_plot1.pdf", SettlingVelocity_v_GrainSize_plot1)
+
+plot(SettlingVelocity_v_GrainSize_plot2)
+ggsave("SettlingVelocity_v_GrainSize_plot2.pdf", SettlingVelocity_v_GrainSize_plot2)
+
+SettlingVelocity_v_GrainSize_plot2
+
+```
+
+```{r Tetiaroa grain size data}
+
+# Import mean grain size measurements from file
+
+tetiaroa_measurements <- read_csv("Plastics_and_sand_size_input_v2.csv")
+tetiaroa_measurements <- tetiaroa_measurements[, 1:12] 
+
+tetiaroa_measurements$plastic_longest_measurement_micron <- as.numeric(tetiaroa_measurements$`Longest dimension (mm)`)*1000 #convert to micron
+
+#Calculate settling velocity for each location using the Dietrich method above. As there is little difference between calcite and aragonite (see figure above), we will proceed only using aragonite. 
+
+Dstar_aragonite <- dietrich_Dstar(tetiaroa_measurements$d50_microns/10000, rho_aragonite, rho_water, kinematic_v_water) #convert diameter from microns into cm
+
+R1 <- dietrich_R1(Dstar_aragonite) 
+R2 <- dietrich_R2(Dstar_aragonite, CSF_aragonite)   
+R3 <- dietrich_R3(Dstar_aragonite, CSF_aragonite, P_aragonite) 
+
+Wstar_aragonite <- dietrich_final(R1, R2, R3)
+
+tetiaroa_measurements$ws_aragonite <- dietrich_w(Wstar_aragonite, rho_aragonite, rho_water, kinematic_v_water) 
+# Great. Now we have a dataframe that has, for each site, the D50 sand grain size and a corresponding settling velocity in units of cm/s. 
+
+# Now, at each settling velocity, we need to look up the corresponding grain size for each plastic type.
+# We calculated this earlier in the code using the Dietrich and Francalanci settling velocity models. 
+
+#Now interpolate the same ws for each different polymer type at each site using the Dietrich equations
+PS_ind_dietrich <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_dietrich$ws_PS_water) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PS_gs_microns_dietrich <- data2plot_dietrich$grain_diameter[PS_ind_dietrich] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+
+Nylon_ind_dietrich <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_dietrich$ws_Nylon_water) 
+tetiaroa_measurements$Nylon_gs_microns_dietrich <- data2plot_dietrich$grain_diameter[Nylon_ind_dietrich] 
+
+PETE_ind_dietrich <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_dietrich$ws_PETE_water) 
+tetiaroa_measurements$PETE_gs_microns_dietrich <- data2plot_dietrich$grain_diameter[PETE_ind_dietrich] 
+
+#Now we want to do the same but using the different Francalanci cases we calculated
+PS_ind_Francalanci_case1 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case1_PS) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PS_gs_microns_Francalanci_case1 <- data2plot_Francalanci$Francalanci_Dg_case1[PS_ind_Francalanci_case1] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+Nylon_ind_Francalanci_case1 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case1_Nylon) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case1 <- data2plot_Francalanci$Francalanci_Dg_case1[Nylon_ind_Francalanci_case1] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+PETE_ind_Francalanci_case1 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case1_PETE) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case1 <- data2plot_Francalanci$Francalanci_Dg_case1[PETE_ind_Francalanci_case1] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+
+PS_ind_Francalanci_case2 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case2_PS) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PS_gs_microns_Francalanci_case2 <- data2plot_Francalanci$Francalanci_Dg_case2[PS_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+Nylon_ind_Francalanci_case2 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case2_Nylon) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case2 <- data2plot_Francalanci$Francalanci_Dg_case2[Nylon_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+PETE_ind_Francalanci_case2 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case2_PETE) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case2 <- data2plot_Francalanci$Francalanci_Dg_case2[PETE_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+
+PS_ind_Francalanci_case2 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case2_PS) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PS_gs_microns_Francalanci_case2 <- data2plot_Francalanci$Francalanci_Dg_case2[PS_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+Nylon_ind_Francalanci_case2 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case2_Nylon) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case2 <- data2plot_Francalanci$Francalanci_Dg_case2[Nylon_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+PETE_ind_Francalanci_case2 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case2_PETE) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case2 <- data2plot_Francalanci$Francalanci_Dg_case2[PETE_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+
+PS_ind_Francalanci_case3 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case3_PS) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PS_gs_microns_Francalanci_case3 <- data2plot_Francalanci$Francalanci_Dg_case3[PS_ind_Francalanci_case3] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+Nylon_ind_Francalanci_case3 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case3_Nylon) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case3 <- data2plot_Francalanci$Francalanci_Dg_case3[Nylon_ind_Francalanci_case3] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+PETE_ind_Francalanci_case3 <- findInterval(tetiaroa_measurements$ws_aragonite, data2plot_Francalanci$ws_Francalanci_case3_PETE) #this line finds the index of the settling velocity in the dietrich data
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case3 <- data2plot_Francalanci$Francalanci_Dg_case3[PETE_ind_Francalanci_case3] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+
+# Some of our cases (eg case 2) don't ever reach the settling velocity of aragonite grains. The code code above will return that they are the max grain size for a given case. We need to remove these. 
+tetiaroa_measurements$PS_gs_microns_Francalanci_case1[tetiaroa_measurements$PS_gs_microns_Francalanci_case1  == max(data2plot_Francalanci$Francalanci_Dg_case1)] <- NA
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case1[tetiaroa_measurements$Nylon_gs_microns_Francalanci_case1  == max(data2plot_Francalanci$Francalanci_Dg_case1)] <- NA
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case1[tetiaroa_measurements$PETE_gs_microns_Francalanci_case1  == max(data2plot_Francalanci$Francalanci_Dg_case1)] <- NA
+
+tetiaroa_measurements$PS_gs_microns_Francalanci_case2[tetiaroa_measurements$PS_gs_microns_Francalanci_case2  == max(data2plot_Francalanci$Francalanci_Dg_case2)] <- NA
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case2[tetiaroa_measurements$Nylon_gs_microns_Francalanci_case2  == max(data2plot_Francalanci$Francalanci_Dg_case2)] <- NA
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case2[tetiaroa_measurements$PETE_gs_microns_Francalanci_case2  == max(data2plot_Francalanci$Francalanci_Dg_case2)] <- NA
+
+tetiaroa_measurements$PS_gs_microns_Francalanci_case3[tetiaroa_measurements$PS_gs_microns_Francalanci_case3  == max(data2plot_Francalanci$Francalanci_Dg_case3)] <- NA
+tetiaroa_measurements$Nylon_gs_microns_Francalanci_case3[tetiaroa_measurements$Nylon_gs_microns_Francalanci_case3  == max(data2plot_Francalanci$Francalanci_Dg_case3)] <- NA
+tetiaroa_measurements$PETE_gs_microns_Francalanci_case3[tetiaroa_measurements$PETE_gs_microns_Francalanci_case3  == max(data2plot_Francalanci$Francalanci_Dg_case3)] <- NA
+
+#Output a data table showing the settling velocity and equivalent plastic grain size at each site. 
+write.csv(tetiaroa_measurements, 'settling_velocity_model_lasdin.csv')
+ 
+
+
+
+```
+
+
+```{r Comparison figure}
+#Now it is time to see how our measured data depart from our calculated data. 
+
+#First, we want to build a data table that lets us plot the D50 of aragonite sand against the grain size of microplastics with different densities, with a curve that identifies settling equivalence. 
+
+
+gs_equivalence<- data.frame(data2plot_dietrich$grain_diameter, data2plot_dietrich$ws_aragonite_water)
+
+names(gs_equivalence) <- c('aragonite_grain_diameter', 'ws_aragonite_water')
+
+PS_ind_Francalanci_case1 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case1_PS) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$PS_gs_microns_Francalanci_case1 <- a[PS_ind_Francalanci_case1] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+Nylon_ind_Francalanci_case1 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case1_Nylon) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$Nylon_gs_microns_Francalanci_case1 <- a[Nylon_ind_Francalanci_case1] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+PETE_ind_Francalanci_case1 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case1_PETE) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$PETE_gs_microns_Francalanci_case1 <- a[PETE_ind_Francalanci_case1] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+
+PS_ind_Francalanci_case2 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case2_PS) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$PS_gs_microns_Francalanci_case2 <- a2[PS_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+Nylon_ind_Francalanci_case2 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case2_Nylon) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$Nylon_gs_microns_Francalanci_case2 <- a2[Nylon_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+PETE_ind_Francalanci_case2 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case2_PETE) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$PETE_gs_microns_Francalanci_case2 <- a2[PETE_ind_Francalanci_case2] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+
+PS_ind_Francalanci_case3 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case3_PS) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$PS_gs_microns_Francalanci_case3 <- a3[PS_ind_Francalanci_case3] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+Nylon_ind_Francalanci_case3 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case3_Nylon) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$Nylon_gs_microns_Francalanci_case3 <- a3[Nylon_ind_Francalanci_case3] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size. 
+PETE_ind_Francalanci_case3 <- findInterval(data2plot_dietrich$ws_aragonite_water, data2plot_Francalanci$ws_Francalanci_case3_PETE) #this line finds the index of the settling velocity in the dietrich data
+gs_equivalence$PETE_gs_microns_Francalanci_case3 <- a3[PETE_ind_Francalanci_case3] #microns #this line uses that index (which is not the same thing as a grain size) to find the grain size.
+
+
+#We want to import the measured data on microplastics. 
+
+tetiaroa_measurements$plastic_type <- 
+  tetiaroa_measurements$`Final ID`
+
+#define colors for plotting
+colors <- c( 'Aragonite' = '#E69F00', 
+             'Calcite' = '#E69FFF',
+             'PS' = '#56B4E9',
+             'Nylon' = "#000000",
+            'PETE' = '#009E73', 
+            'Acrylic' = 'firebrick1', #other, denser than water
+            'EVA' = 'gainsboro', #other, less dense than water
+            'Monsanto Acrilan Acrylic' = 'firebrick1', #other, denser than water
+            'Nylon/Spandex' = 'firebrick1', #other, denser than water
+            'PE' = 'gainsboro', #other, less dense than water
+            'PE/PP'= 'gainsboro', #other, less dense than water
+            'Polydimethylsiloxane'= 'gainsboro', #other, less dense than water
+            'PP' = 'gainsboro') #other, less dense than water
+
+#plot the result 
+Comparison_plot <-ggplot(tetiaroa_measurements, aes(x = d50_microns, y = tetiaroa_measurements$plastic_longest_measurement_micron, color = plastic_type)) + 
+  theme_bw() +
+     theme(aspect.ratio= 1,
+         panel.grid.major = element_blank(),
+         panel.grid.minor = element_blank(),
+         panel.border  = element_rect(colour = "black", fill=NA, size=.5),
+         axis.line = element_line(colour = "black", size=.5),
+         axis.text.x = element_text(color = 'black', size = 10), 
+                                   # margin=unit(c(0.2, 0.2,0.2,0.2), "cm")),
+         axis.text.y = element_text(color = 'black', size = 10), 
+                                    # margin=unit(c(0.25, 0.25,0.25,0.25), "cm")),
+         axis.ticks = element_line(color = "black"), 
+         plot.title = element_text(size = 12),
+         panel.background = element_blank(),
+         axis.title = element_text(face = "bold"),
+         axis.text.x.top = element_blank(), 
+         axis.text.y.right = element_blank(), 
+         axis.ticks.x.top = element_line(color = "black"),
+         axis.ticks.y.right = element_line(color = "black"),
+         axis.ticks.length=unit(-0.15, "cm")) +
+  geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = PS_gs_microns_Francalanci_case1, color = 'PS', linetype = "case1"), size = 1)  +
+ geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = Nylon_gs_microns_Francalanci_case1, color = 'Nylon', linetype = "case1"), size = 1)  +
+  geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = PETE_gs_microns_Francalanci_case1, color = 'PETE', linetype = "case1"), size = 1)  +
+  geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = PS_gs_microns_Francalanci_case2, color = 'PS', linetype = "case2"), size = 1)  +
+ geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = Nylon_gs_microns_Francalanci_case2, color = 'Nylon', linetype = "case2"), size = 1)  +
+  geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = PETE_gs_microns_Francalanci_case2, color = 'PETE', linetype = "case2"), size = 1)  +
+    geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = PS_gs_microns_Francalanci_case3, color = 'PS', linetype = "case3"), size = 1)  +
+ geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = Nylon_gs_microns_Francalanci_case3, color = 'Nylon', linetype = "case3"), size = 1)  +
+  geom_line(gs_equivalence, mapping = aes(x = aragonite_grain_diameter, y = PETE_gs_microns_Francalanci_case3, color = 'PETE', linetype = "case3"), size = 1)  +
+    geom_point(data = tetiaroa_measurements, mapping = aes(x = d50_microns, y = plastic_longest_measurement_micron, color = plastic_type), size = 1)  +
+  xlab('D50 sand grain size, microns')+ 
+  ylab('Longest axis, microplastics, microns') + 
+  scale_color_manual(values = colors) +
+  scale_linetype_manual(values = c("case1" = "solid", "case2" = "twodash", "case3" = "dotted")) +
+  scale_x_continuous(expand = c(0,0), 
+                     limits = c(0, 2000),
+                     sec.axis = sec_axis(trans=~.*1))+
+  scale_y_continuous(expand = c(0,0), 
+                     limits = c(0,37000),
+                     sec.axis = sec_axis(trans=~.*1)) 
+
+plot(Comparison_plot)
+ggsave("Comparison_plot.pdf", Comparison_plot)
+
+```
